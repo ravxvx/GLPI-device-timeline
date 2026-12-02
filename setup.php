@@ -8,7 +8,7 @@
 
 use GlpiPlugin\Devicetimeline\Timeline;
 
-define('PLUGIN_DEVICETIMELINE_VERSION', '2.14.1');
+define('PLUGIN_DEVICETIMELINE_VERSION', '2.16.0');
 
 function plugin_init_devicetimeline()
 {
