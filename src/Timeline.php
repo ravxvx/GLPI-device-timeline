@@ -150,6 +150,42 @@ class Timeline extends CommonGLPI
         }
     }
 
+    private static function isLadp(string $name, string $label): bool
+    {
+        return stripos($name . ' ' . $label, 'ladp') !== false;
+    }
+
+    /** Green tick / red cross badge for a Yes/No value. */
+    private static function flagBadge(bool $yes, string $label = ''): string
+    {
+        return '<span class="dt-flag ' . ($yes ? 'dt-flag-yes' : 'dt-flag-no') . '">'
+            . '<i class="ti ' . ($yes ? 'ti-circle-check' : 'ti-circle-x') . '"></i>'
+            . ($label !== '' ? self::attr($label) . ': ' : '') . ($yes ? 'Yes' : 'No') . '</span>';
+    }
+
+    /** LADP badge(s) of this computer (Fields plugin Yes/No field), '' when there is no such field. */
+    private static function ladpBadges(int $id): string
+    {
+        global $DB;
+
+        $out = '';
+        try {
+            foreach (self::flagSources() as [$table, $col, $label]) {
+                if (!self::isLadp($col, $label)) {
+                    continue;
+                }
+                $val = 0;
+                foreach ($DB->request(['SELECT' => [$col], 'FROM' => $table, 'WHERE' => ['itemtype' => 'Computer', 'items_id' => $id], 'LIMIT' => 1]) as $r) {
+                    $val = (int) ($r[$col] ?? 0);
+                }
+                $out .= '<div class="dt-ladp">' . self::flagBadge($val === 1, $label) . '</div>';
+            }
+        } catch (\Throwable $e) {
+            return $out;
+        }
+        return $out;
+    }
+
     /**
      * Custom fields from the "Fields" plugin (for example the "IT Info" tab).
      * Password-type fields are never shown.
@@ -200,6 +236,9 @@ class Timeline extends CommonGLPI
                     $col = $type === 'dropdown' ? 'plugin_fields_' . $name . 'dropdowns_id' : $name;
                     $raw = $data[$col] ?? null;
 
+                    if ($type === 'yesno' && self::isLadp($name, $label)) {
+                        continue; // shown under the Serial number at the top of the card
+                    }
                     if ($type === 'yesno') {
                         // Yes/No fields (e.g. LADP, BYOD) as a green tick / red cross badge,
                         // the same way the Serial Scanner plugin shows them. No value saved = No,
@@ -498,9 +537,11 @@ class Timeline extends CommonGLPI
         $h  = '<details class="dt-card" open><summary><strong>Device details</strong> &middot; '
             . self::attr((string) ($f['name'] ?? '')) . '</summary>';
         $h .= '<div class="dt-card-grid">';
+        $ladp = self::ladpBadges($id);
         foreach ($fields as $label => $value) {
             $h .= '<div><div class="dt-k">' . $label . '</div><div class="dt-v">'
-                . ($value !== '' ? self::attr($value) : '-') . '</div></div>';
+                . ($value !== '' ? self::attr($value) : '-') . '</div>'
+                . ($label === 'Serial number' ? $ladp : '') . '</div>';
         }
         $h .= '</div>';
 
@@ -1311,6 +1352,7 @@ class Timeline extends CommonGLPI
             .dt-v { font-weight: 500; word-break: break-word; }
             .dt-flag { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .75rem; border-radius: 999px; font-weight: 700; font-size: 1.05em; border: 2px solid transparent; }
             .dt-flag i { font-size: 1.2em; }
+            .dt-ladp { margin-top: .4rem; } .dt-ladp .dt-flag { font-size: 1.15em; }
             .dt-flag-yes { background: #2fb344; color: #fff; border-color: #1b7a34; }
             .dt-flag-no { background: #d63939; color: #fff; border-color: #a11d1d; }
             .dt-card-comment { margin-top: .75rem; }
