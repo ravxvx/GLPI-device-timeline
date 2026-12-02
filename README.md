@@ -8,7 +8,7 @@
 
 Device Timeline is an open-source plugin for GLPI 11 and 12 that provides a chronological history of computer assets.
 
-**Download:** [`devicetimeline-2.15.0.tar.gz`](https://github.com/ravxvx/GLPI-device-timeline/raw/main/dist/devicetimeline-2.15.0.tar.gz) – ready to upload in GLPI Plugin Uploader or to extract into the GLPI plugins folder.
+**Download:** [`devicetimeline-2.16.0.tar.gz`](https://github.com/ravxvx/GLPI-device-timeline/raw/main/dist/devicetimeline-2.16.0.tar.gz) – ready to upload in GLPI Plugin Uploader or to extract into the GLPI plugins folder.
 
 ## Features
 
@@ -19,7 +19,7 @@ Device Timeline is an open-source plugin for GLPI 11 and 12 that provides a chro
 - Filter events by device, model or all devices.
 - Search and paginate through history.
 - Export matching records to CSV or print to PDF.
-- View key computer information directly in the Timeline tab. Yes/No fields from the Fields plugin (e.g. **LADP**, BYOD) are shown as a green ✓ / red ✗ badge, the same way the Serial Scanner plugin shows them.
+- View key computer information directly in the Timeline tab. Yes/No fields from the Fields plugin (e.g. **LADP**, BYOD) are shown as a green ✓ / red ✗ badge, the same way the Serial Scanner plugin shows them, and every change of them is recorded in the timeline.
 
 ## Requirements
 
@@ -46,6 +46,8 @@ The Fields plugin does not write its changes to the GLPI history, so for the Stu
 
 - `glpi_plugin_devicetimeline_emailsnap` – last known value per computer
 - `glpi_plugin_devicetimeline_emailevents` – detected changes
+
+Yes/No fields from the Fields plugin (e.g. **LADP**, BYOD) are tracked the same way in `glpi_plugin_devicetimeline_flagsnap` and `glpi_plugin_devicetimeline_flagevents`. Their changes show in the timeline as e.g. `LADP: No → LADP: Yes`, with their own filter. Tracking starts when version 2.16.0 is installed; earlier changes are not known.
 
 An automatic action checks the field every 5 minutes. Uninstalling the plugin keeps these tables, so the history is never lost.
 

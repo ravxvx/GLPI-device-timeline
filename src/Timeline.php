@@ -11,7 +11,7 @@ use Search;
 
 /**
  * Timeline tab for Computers.
- * Shows: changes of Comments, Status, Location and the Fields-plugin Student Email (own snapshot table)
+ * Shows: changes of Comments, Status, Location and the Fields-plugin Student Email and Yes/No fields like LADP (own snapshot tables)
  * and Problems / Tickets / Changes linked to the computer.
  */
 class Timeline extends CommonGLPI
@@ -689,22 +689,167 @@ class Timeline extends CommonGLPI
         return $new_events;
     }
 
+    public const T_FLAGSNAP   = 'glpi_plugin_devicetimeline_flagsnap';
+    public const T_FLAGEVENTS = 'glpi_plugin_devicetimeline_flagevents';
+
+    /**
+     * All "Fields" plugin Yes/No fields (e.g. LADP, BYOD) of Computer containers.
+     * Returns a list of [table, column, label].
+     */
+    private static function flagSources(): array
+    {
+        global $DB;
+
+        $out = [];
+        try {
+            if (!$DB->tableExists('glpi_plugin_fields_fields') || !$DB->tableExists('glpi_plugin_fields_containers')) {
+                return [];
+            }
+            foreach ($DB->request([
+                'SELECT'     => [
+                    'glpi_plugin_fields_fields.name AS fname',
+                    'glpi_plugin_fields_fields.label AS flabel',
+                    'glpi_plugin_fields_containers.name AS cname',
+                ],
+                'FROM'       => 'glpi_plugin_fields_fields',
+                'INNER JOIN' => [
+                    'glpi_plugin_fields_containers' => [
+                        'ON' => ['glpi_plugin_fields_fields' => 'plugin_fields_containers_id', 'glpi_plugin_fields_containers' => 'id'],
+                    ],
+                ],
+                'WHERE'      => [
+                    'glpi_plugin_fields_fields.type' => 'yesno',
+                    'glpi_plugin_fields_containers.itemtypes' => ['LIKE', '%Computer%'],
+                ],
+                'ORDER'      => 'glpi_plugin_fields_fields.id ASC',
+            ]) as $r) {
+                $table = 'glpi_plugin_fields_computer' . strtolower((string) $r['cname']) . 's';
+                if ($DB->tableExists($table) && $DB->fieldExists($table, $r['fname'])) {
+                    $label = trim((string) ($r['flabel'] ?? ''));
+                    $out[] = [$table, (string) $r['fname'], $label !== '' ? $label : (string) $r['fname']];
+                }
+            }
+        } catch (\Throwable $ex) {
+            return [];
+        }
+        return $out;
+    }
+
+    /** Label for the filter / badge, e.g. "LADP / BYOD". */
+    private static function flagsLabel(): string
+    {
+        $labels = array_values(array_unique(array_map(static fn($s) => $s[2], self::flagSources())));
+        return $labels ? implode(' / ', $labels) : 'Yes/No';
+    }
+
+    /**
+     * Same as syncEmails() but for the Yes/No fields (LADP, BYOD ...). Stores "1" / "0"
+     * (no value saved = No, like the Fields plugin form). The first run only stores the starting values.
+     */
+    public static function syncFlags(string $who = '-'): int
+    {
+        global $DB;
+
+        $new_events = 0;
+        try {
+            if (!$DB->tableExists(self::T_FLAGSNAP) || !$DB->tableExists(self::T_FLAGEVENTS)) {
+                return 0;
+            }
+            $sources = self::flagSources();
+            if (!$sources) {
+                return 0;
+            }
+
+            $known = [];
+            foreach ($DB->request(['FROM' => self::T_FLAGSNAP]) as $r) {
+                $known[(string) $r['field'] . '|' . (int) $r['computers_id']] = (string) $r['value'];
+            }
+            $first_run = !$known;
+
+            $now = date('Y-m-d H:i:s');
+            foreach ($sources as [$table, $col, $label]) {
+                foreach ($DB->request(['SELECT' => ['items_id', $col], 'FROM' => $table, 'WHERE' => ['itemtype' => 'Computer']]) as $r) {
+                    $id  = (int) $r['items_id'];
+                    $val = (int) ($r[$col] ?? 0) === 1 ? '1' : '0';
+                    $k   = $col . '|' . $id;
+                    $ev  = ['computers_id' => $id, 'field' => $col, 'label' => $label, 'date_mod' => $now, 'new_value' => $val, 'user_name' => $who];
+                    if (!array_key_exists($k, $known)) {
+                        $DB->insert(self::T_FLAGSNAP, ['computers_id' => $id, 'field' => $col, 'value' => $val]);
+                        if (!$first_run && $val === '1') {
+                            $DB->insert(self::T_FLAGEVENTS, $ev + ['old_value' => '0']);
+                            $new_events++;
+                        }
+                    } elseif ($known[$k] !== $val) {
+                        $DB->insert(self::T_FLAGEVENTS, $ev + ['old_value' => $known[$k]]);
+                        $DB->update(self::T_FLAGSNAP, ['value' => $val], ['computers_id' => $id, 'field' => $col]);
+                        $new_events++;
+                    }
+                }
+            }
+        } catch (\Throwable $ex) {
+            return $new_events;
+        }
+        return $new_events;
+    }
+
+    /** Stored Yes/No field changes for this computer and for the others (latest 500). */
+    private static function flagEvents(int $computer_id): array
+    {
+        global $DB;
+
+        $events = [];
+        try {
+            if (!$DB->tableExists(self::T_FLAGEVENTS)) {
+                return [];
+            }
+            $fmt = static fn(array $r, string $v): string => (string) $r['label'] . ': ' . ($v === '1' ? 'Yes' : 'No');
+            $seen = [];
+            foreach ([
+                ['ORDER' => ['date_mod DESC', 'id DESC'], 'LIMIT' => self::OTHER_LIMIT],
+                ['WHERE' => ['computers_id' => $computer_id], 'ORDER' => ['date_mod DESC', 'id DESC']],
+            ] as $q) {
+                foreach ($DB->request(['FROM' => self::T_FLAGEVENTS] + $q) as $r) {
+                    $rid = (int) $r['id'];
+                    if (isset($seen[$rid])) {
+                        continue;
+                    }
+                    $seen[$rid] = true;
+                    $events[] = [
+                        'date'     => (string) $r['date_mod'],
+                        'sid'      => $rid,
+                        'key'      => 'flag',
+                        'items_id' => (int) $r['computers_id'],
+                        'user'     => ($r['user_name'] ?? '') !== '' ? (string) $r['user_name'] : '-',
+                        'old'      => $fmt($r, (string) $r['old_value']),
+                        'new'      => $fmt($r, (string) $r['new_value']),
+                        'ref'      => 'F' . $rid,
+                    ];
+                }
+            }
+        } catch (\Throwable $ex) {
+            return [];
+        }
+        return $events;
+    }
+
     /** Update hook of the Fields plugin data object: runs the comparison with the name of the editor. */
     public static function onFieldsUpdate($item): void
     {
         $who = (string) ($_SESSION['glpiname'] ?? '-');
-        self::syncEmails($who !== '' ? $who : '-');
+        $who = $who !== '' ? $who : '-';
+        self::syncEmails($who);
+        self::syncFlags($who);
     }
 
     /** GLPI automatic action (every 5 minutes) - catches changes made outside the GLPI form. */
     public static function cronInfo($name)
     {
-        return ['description' => 'Device Timeline: record changes of the Student Email field'];
+        return ['description' => 'Device Timeline: record changes of the Student Email and Yes/No (LADP) fields'];
     }
 
     public static function cronSyncEmails($task = null)
     {
-        $n = self::syncEmails('-');
+        $n = self::syncEmails('-') + self::syncFlags('-');
         if ($task) {
             $task->addVolume($n);
         }
@@ -791,6 +936,7 @@ class Timeline extends CommonGLPI
             'change'   => 'Changes',
             'link'     => 'Links',
             'email'    => 'Email',
+            'flag'     => self::flagsLabel(),
         ];
         $kind_labels = [
             'comment'  => 'Comments',
@@ -801,6 +947,7 @@ class Timeline extends CommonGLPI
             'change'   => 'Change',
             'link'     => 'Link',
             'email'    => 'Email',
+            'flag'     => self::flagsLabel(),
         ];
 
         // Current computer and its model
@@ -896,6 +1043,10 @@ class Timeline extends CommonGLPI
         }
         self::syncEmails('-');
         foreach (self::emailEvents($computer_id, $model_ids) as $e) {
+            $events[] = $e;
+        }
+        self::syncFlags('-');
+        foreach (self::flagEvents($computer_id) as $e) {
             $events[] = $e;
         }
 
@@ -1119,6 +1270,7 @@ class Timeline extends CommonGLPI
             'change'   => ['#0ca678', '#dcf5ee'],
             'link'     => ['#ae3ec9', '#f5e6fa'],
             'email'    => ['#d6336c', '#fce4ee'],
+            'flag'     => ['#0d9488', '#d9f2ef'],
         ];
         $color_css = '.dt-item { border-left-color: var(--dt-c, var(--tblr-primary, #206bc4)); }'
             . '.dt-item::before { background: var(--dt-c, var(--tblr-primary, #206bc4)); }'
