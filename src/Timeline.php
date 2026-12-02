@@ -201,7 +201,15 @@ class Timeline extends CommonGLPI
                     $raw = $data[$col] ?? null;
 
                     if ($type === 'yesno') {
-                        $val = ($raw === null || $raw === '') ? '' : ((int) $raw === 1 ? 'Yes' : 'No');
+                        // Yes/No fields (e.g. LADP, BYOD) as a green tick / red cross badge,
+                        // the same way the Serial Scanner plugin shows them. No value saved = No,
+                        // like the Fields plugin form.
+                        $yes = (int) ($raw ?? 0) === 1;
+                        $cells .= '<div><div class="dt-k">' . self::attr($label) . '</div><div class="dt-v">'
+                            . '<span class="dt-flag ' . ($yes ? 'dt-flag-yes' : 'dt-flag-no') . '">'
+                            . '<i class="ti ' . ($yes ? 'ti-circle-check' : 'ti-circle-x') . '"></i>'
+                            . ($yes ? 'Yes' : 'No') . '</span></div></div>';
+                        continue;
                     } elseif ($type === 'dropdown') {
                         $val = self::lookup('glpi_plugin_fields_' . $name . 'dropdowns', (int) $raw);
                     } else {
@@ -1149,6 +1157,10 @@ class Timeline extends CommonGLPI
             .dt-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .6rem 1.5rem; margin-top: .75rem; }
             .dt-k { font-size: .8em; opacity: .65; }
             .dt-v { font-weight: 500; word-break: break-word; }
+            .dt-flag { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .75rem; border-radius: 999px; font-weight: 700; font-size: 1.05em; border: 2px solid transparent; }
+            .dt-flag i { font-size: 1.2em; }
+            .dt-flag-yes { background: #2fb344; color: #fff; border-color: #1b7a34; }
+            .dt-flag-no { background: #d63939; color: #fff; border-color: #a11d1d; }
             .dt-card-comment { margin-top: .75rem; }
             .dt-card-counts { margin-top: .75rem; display: flex; flex-wrap: wrap; gap: .4rem; }
             .dt-card-section { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--tblr-border-color, #ddd); }

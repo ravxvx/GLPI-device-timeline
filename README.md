@@ -8,7 +8,7 @@
 
 Device Timeline is an open-source plugin for GLPI 11 and 12 that provides a chronological history of computer assets.
 
-**Download:** [`devicetimeline-2.14.1.tar.gz`](https://github.com/ravxvx/GLPI-device-timeline/raw/main/dist/devicetimeline-2.14.1.tar.gz) – ready to upload in GLPI Plugin Uploader or to extract into the GLPI plugins folder.
+**Download:** [`devicetimeline-2.15.0.tar.gz`](https://github.com/ravxvx/GLPI-device-timeline/raw/main/dist/devicetimeline-2.15.0.tar.gz) – ready to upload in GLPI Plugin Uploader or to extract into the GLPI plugins folder.
 
 ## Features
 
@@ -19,7 +19,7 @@ Device Timeline is an open-source plugin for GLPI 11 and 12 that provides a chro
 - Filter events by device, model or all devices.
 - Search and paginate through history.
 - Export matching records to CSV or print to PDF.
-- View key computer information directly in the Timeline tab.
+- View key computer information directly in the Timeline tab. Yes/No fields from the Fields plugin (e.g. **LADP**, BYOD) are shown as a green ✓ / red ✗ badge, the same way the Serial Scanner plugin shows them.
 
 ## Requirements
 
